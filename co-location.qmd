@@ -1,0 +1,269 @@
+---
+title: "Analyzing Air Quality Egg from Sept 15 - 22"
+subtitle: "Group 3 Co-Location Project"
+author:
+  - Ammar Al-Zuhairi
+  - Gabriel Mastrogiorgio
+  - Kellie Clinton 
+  - Masato Keeley 
+format:
+  beamer:
+    pdf-engine: xelatex
+    theme: metropolis
+    aspectratio: 169
+    fig-align: center
+    fig-pos: "H"
+    include-in-header:
+      text: |
+        \usepackage{booktabs}
+        \setbeamersize{text margin left=1.5cm, text margin right=1.5cm}
+execute:
+  echo: false
+  warning: false
+  message: false
+editor: visual
+---
+
+```{r}
+library(tidyverse)
+library(ggplot2)
+theme_set(
+  theme_minimal(base_size = 11) +
+    theme(
+      plot.title = element_text(face = "bold", hjust = 0.5),
+      legend.position = "bottom",
+      panel.grid.minor = element_blank(),
+      plot.margin = margin(15, 25, 15, 25)
+    )
+)
+```
+
+```{r}
+egg.1 <- read_csv('Data/Egg/sep_15-22_2026_egg_sensor_01.csv')
+egg.2 <- read_csv('Data/Egg/sep_15-22_2026_egg_sensor_02.csv')
+egg.3 <- read_csv('Data/Egg/sep_15-22_2026_egg_sensor_03.csv')
+```
+
+```{r}
+# Removing unwanted columns
+egg.1 <- egg.1 %>%
+  select('Timestamp','CO2[ppm]','PM2.5[ug/m^3]') %>% 
+  rename(PM2.5 = 'PM2.5[ug/m^3]', CO2 = 'CO2[ppm]')
+egg.2 <- egg.2 %>%
+  select('Timestamp','CO2[ppm]','PM2.5[ug/m^3]') %>% 
+  rename(PM2.5 = 'PM2.5[ug/m^3]', CO2 = 'CO2[ppm]')
+egg.3 <- egg.3 %>%
+  select('Timestamp','PM2.5[ug/m^3]') %>% 
+  rename(PM2.5 = 'PM2.5[ug/m^3]')
+```
+
+```{r}
+#| output: false
+# Checking the data type of columns.
+# Egg 1 seems to have more records than the others. 
+str(egg.1)
+```
+
+```{r}
+#| output: false
+str(egg.2)
+```
+
+```{r}
+#| output: false
+str(egg.3)
+```
+
+```{r}
+# cut off the extra record from sensor 1
+start_time <- max(min(egg.1$Timestamp), min(egg.2$Timestamp), min(egg.3$Timestamp))
+end_time   <- min(max(egg.1$Timestamp), max(egg.2$Timestamp), max(egg.3$Timestamp))
+
+egg.1 <- egg.1 %>% filter(Timestamp >= start_time, Timestamp <= end_time)
+```
+
+## PM2.5 Concentration Over Time
+
+```{r}
+eggs <- bind_rows(
+  "Egg_1" = egg.1,
+  "Egg_2" = egg.2,
+  "Egg_3" = egg.3,
+  .id = "Sensor"
+)
+
+ggplot(
+  eggs, aes(x = Timestamp, y = PM2.5, color=Sensor)) + 
+  geom_line() +  
+  labs(
+    title = "PM2.5 Concentration Over Time by Sensor",
+    x = "Time",
+    y = expression(PM[2.5]~(mu*g/m^3)),
+    color = "Sensor"
+  ) +
+  scale_x_datetime(date_breaks = "1 day",
+                   date_labels = "%a") +
+  theme_minimal(base_size = 11) + 
+  theme(
+    plot.title = element_text(face = "bold", hjust = 0.5),
+    legend.position = "bottom",
+    panel.grid.minor = element_blank(),
+    plot.margin = margin(t = 15, r = 25, b = 15, l = 25)
+  )
+
+```
+
+## PM2.5 Distribution by Sensor
+
+```{r}
+eggs %>%
+  group_by(Sensor) %>%
+  summarise(
+    Mean = mean(PM2.5, na.rm = TRUE),
+    SD   = sd(PM2.5, na.rm = TRUE)
+  ) %>%
+  knitr::kable(digits = 2, booktabs = TRUE,
+               col.names = c("Sensor", "Mean (µg/m³)", "SD (µg/m³)"))
+```
+
+```{r}
+#| fig-align: center
+#| fig-width: 8
+#| fig-height: 2.6
+#| out-width: "85%"
+ggplot(eggs, aes(PM2.5, fill = Sensor, color = Sensor)) +
+  geom_density(alpha = 0.3, linewidth = 0.7) +
+  scale_fill_manual(values = c("#1b9e77", "#d95f02", "#7570b3")) +
+  scale_color_manual(values = c("#1b9e77", "#d95f02", "#7570b3")) +
+  labs(x = "PM2.5 (µg/m³)", y = "Density", fill = "Sensor", color = "Sensor") +
+  theme(legend.position = "right")
+```
+
+## PM2.5 Correlation Between Sensors
+
+```{r}
+eggs_wide <- eggs %>%
+  select(Timestamp, Sensor, PM2.5) %>%
+  pivot_wider(names_from = Sensor, values_from = PM2.5)
+
+```
+
+```{r}
+tibble(
+  Pair = c("Egg 1 vs 2", "Egg 1 vs 3", "Egg 2 vs 3"),
+  r = c(
+    cor(eggs_wide$Egg_1, eggs_wide$Egg_2, use = "complete.obs"),
+    cor(eggs_wide$Egg_1, eggs_wide$Egg_3, use = "complete.obs"),
+    cor(eggs_wide$Egg_2, eggs_wide$Egg_3, use = "complete.obs")
+  )
+) %>%
+  pivot_wider(names_from = Pair, values_from = r) %>%
+  knitr::kable(digits = 3, booktabs = TRUE)
+```
+
+```{r}
+#| fig-align: center
+#| fig-width: 8
+#| fig-height: 2.8
+#| out-width: "85%"
+bind_rows(
+  tibble(Pair = "Egg 1 vs 2", x = eggs_wide$Egg_1, y = eggs_wide$Egg_2),
+  tibble(Pair = "Egg 1 vs 3", x = eggs_wide$Egg_1, y = eggs_wide$Egg_3),
+  tibble(Pair = "Egg 2 vs 3", x = eggs_wide$Egg_2, y = eggs_wide$Egg_3)
+) %>%
+  ggplot(aes(x, y)) +
+  geom_point(alpha = 0.4, color = "#1b9e77") +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "gray50") +
+  facet_wrap(~ Pair) +
+  labs(x = "PM2.5 (µg/m³)", y = "PM2.5 (µg/m³)")
+```
+
+## PM2.5 Concentration Over Time
+
+```{r}
+eggs.co2 <- bind_rows(
+  "Egg_1" = egg.1,
+  "Egg_2" = egg.2,
+  .id = "Sensor"
+)
+
+ggplot(
+  eggs.co2, aes(x = Timestamp, y = CO2, color=Sensor)) + 
+  geom_line() +  
+  labs(
+    title = "CO2 Concentration Over Time by Sensor",
+    x = "Time",
+    y = expression(CO2[ppm]),
+    color = "Sensor"
+  ) +
+  scale_x_datetime(date_breaks = "1 day",
+                   date_labels = "%a") +
+  theme_minimal(base_size = 11) + 
+  theme(
+    plot.title = element_text(face = "bold", hjust = 0.5),
+    legend.position = "bottom",
+    panel.grid.minor = element_blank(),
+    plot.margin = margin(t = 15, r = 25, b = 15, l = 25)
+  )
+```
+
+## CO2 Distribution by Sensor
+
+```{r}
+eggs.co2 %>%
+  group_by(Sensor) %>%
+  summarise(
+    Mean = mean(CO2, na.rm = TRUE),
+    SD   = sd(CO2, na.rm = TRUE)
+  ) %>%
+  knitr::kable(digits = 2, booktabs = TRUE,
+               col.names = c("Sensor", "Mean (ppm)", "SD (ppm)"))
+```
+
+```{r}
+#| fig-align: center
+#| fig-width: 8
+#| fig-height: 2.6
+#| out-width: "85%"
+ggplot(eggs.co2, aes(CO2, fill = Sensor, color = Sensor)) +
+  geom_density(alpha = 0.3, linewidth = 0.7) +
+  scale_fill_manual(values = c("#1b9e77", "#d95f02", "#7570b3")) +
+  scale_color_manual(values = c("#1b9e77", "#d95f02", "#7570b3")) +
+  labs(x = "CO2 (ppm))", y = "Density", fill = "Sensor", color = "Sensor") +
+  theme(legend.position = "right")
+```
+
+## CO2 Correlation Between Sensors
+
+```{r}
+eggs.co2_wide <- eggs.co2 %>%
+  select(Timestamp, Sensor, CO2) %>%
+  pivot_wider(names_from = Sensor, values_from = CO2)
+
+```
+
+```{r}
+tibble(
+  Pair = c("Egg 1 vs 2"),
+  r = c(
+    cor(eggs.co2_wide$Egg_1, eggs.co2_wide$Egg_2, use = "complete.obs")
+  )
+) %>%
+  pivot_wider(names_from = Pair, values_from = r) %>%
+  knitr::kable(digits = 2, booktabs = TRUE)
+```
+
+```{r}
+#| fig-align: center
+#| fig-width: 8
+#| fig-height: 2.8
+#| out-width: "85%"
+bind_rows(
+  tibble(Pair = "Egg 1 vs 2", x = eggs.co2_wide$Egg_1, y = eggs.co2_wide$Egg_2),
+) %>%
+  ggplot(aes(x, y)) +
+  geom_point(alpha = 0.4, color = "#1b9e77") +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "gray50") +
+  facet_wrap(~ Pair) +
+  labs(x = "CO2 (ppm)", y = "CO2 (ppm)")
+```
