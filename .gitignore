@@ -7,6 +7,10 @@
 # Quarto
 .quarto/
 /co-location_files/
+/air_quaility_egg_analysis_files/
 
 # macOS
 .DS_Store
+
+/.quarto/
+**/*.quarto_ipynb
