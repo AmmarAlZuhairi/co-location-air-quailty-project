@@ -48,13 +48,16 @@ egg.3 <- read_csv('Data/Egg/sep_15-22_2026_egg_sensor_03.csv')
 # Removing unwanted columns
 egg.1 <- egg.1 %>%
   select('Timestamp','CO2[ppm]','PM2.5[ug/m^3]') %>% 
-  rename(PM2.5 = 'PM2.5[ug/m^3]', CO2 = 'CO2[ppm]')
+  rename(PM2.5 = 'PM2.5[ug/m^3]', CO2 = 'CO2[ppm]') %>% 
+  filter(Timestamp > ymd_hms("2026-09-15 23:50:00"))
 egg.2 <- egg.2 %>%
   select('Timestamp','CO2[ppm]','PM2.5[ug/m^3]') %>% 
-  rename(PM2.5 = 'PM2.5[ug/m^3]', CO2 = 'CO2[ppm]')
+  rename(PM2.5 = 'PM2.5[ug/m^3]', CO2 = 'CO2[ppm]') %>% 
+  filter(Timestamp > ymd_hms("2026-09-15 23:50:00"))
 egg.3 <- egg.3 %>%
   select('Timestamp','PM2.5[ug/m^3]') %>% 
-  rename(PM2.5 = 'PM2.5[ug/m^3]')
+  rename(PM2.5 = 'PM2.5[ug/m^3]') %>% 
+  filter(Timestamp > ymd_hms("2026-09-15 23:50:00"))
 ```
 
 ```{r}
@@ -178,7 +181,7 @@ bind_rows(
   labs(x = "PM2.5 (µg/m³)", y = "PM2.5 (µg/m³)")
 ```
 
-## PM2.5 Concentration Over Time
+## CO2 Concentration Over Time
 
 ```{r}
 eggs.co2 <- bind_rows(
