@@ -1,5 +1,5 @@
 ---
-title: "Analyzing Air Quality Egg from Sept 15 - 22"
+title: "Analyzing Air Quality from Sept 15 - 22"
 subtitle: "Group 3 Co-Location Project"
 author:
   - Ammar Al-Zuhairi
@@ -42,6 +42,7 @@ theme_set(
 egg.1 <- read_csv('Data/Egg/sep_15-22_2026_egg_sensor_01.csv')
 egg.2 <- read_csv('Data/Egg/sep_15-22_2026_egg_sensor_02.csv')
 egg.3 <- read_csv('Data/Egg/sep_15-22_2026_egg_sensor_03.csv')
+purpleair <- read_csv('Data/PurpleAir/sep_15-22_2026_purple_air.csv')
 ```
 
 ```{r}
@@ -58,6 +59,12 @@ egg.3 <- egg.3 %>%
   select('Timestamp','PM2.5[ug/m^3]') %>% 
   rename(PM2.5 = 'PM2.5[ug/m^3]') %>% 
   filter(Timestamp > ymd_hms("2026-09-15 23:50:00"))
+
+purpleair <- purpleair %>%
+  mutate(time_stamp = as.POSIXct(time_stamp, origin = "1970-01-01", tz = "America/Chicago")) %>%
+  select(time_stamp, pm2.5_cf_1) %>%
+  rename(PM2.5 = pm2.5_cf_1, Timestamp = time_stamp) %>%
+  filter(Timestamp > ymd_hms("2026-09-15 23:50:00", tz = "America/Chicago"))
 ```
 
 ```{r}
@@ -78,6 +85,11 @@ str(egg.3)
 ```
 
 ```{r}
+#| output: false
+str(purpleair)
+```
+
+```{r}
 # cut off the extra record from sensor 1
 start_time <- max(min(egg.1$Timestamp), min(egg.2$Timestamp), min(egg.3$Timestamp))
 end_time   <- min(max(egg.1$Timestamp), max(egg.2$Timestamp), max(egg.3$Timestamp))
@@ -92,6 +104,7 @@ eggs <- bind_rows(
   "Egg_1" = egg.1,
   "Egg_2" = egg.2,
   "Egg_3" = egg.3,
+  "PurpleAir" = purpleair,
   .id = "Sensor"
 )
 
@@ -136,8 +149,8 @@ eggs %>%
 #| out-width: "85%"
 ggplot(eggs, aes(PM2.5, fill = Sensor, color = Sensor)) +
   geom_density(alpha = 0.3, linewidth = 0.7) +
-  scale_fill_manual(values = c("#1b9e77", "#d95f02", "#7570b3")) +
-  scale_color_manual(values = c("#1b9e77", "#d95f02", "#7570b3")) +
+  scale_fill_manual(values = c("#1b9e77", "#d95f02","#e6ab02", "#7570b3")) +
+  scale_color_manual(values = c("#1b9e77", "#d95f02","#e6ab02", "#7570b3")) +
   labs(x = "PM2.5 (µg/m³)", y = "Density", fill = "Sensor", color = "Sensor") +
   theme(legend.position = "right")
 ```
@@ -152,14 +165,14 @@ eggs_wide <- eggs %>%
 ```
 
 ```{r}
-tibble(
-  Pair = c("Egg 1 vs 2", "Egg 1 vs 3", "Egg 2 vs 3"),
-  r = c(
-    cor(eggs_wide$Egg_1, eggs_wide$Egg_2, use = "complete.obs"),
-    cor(eggs_wide$Egg_1, eggs_wide$Egg_3, use = "complete.obs"),
-    cor(eggs_wide$Egg_2, eggs_wide$Egg_3, use = "complete.obs")
-  )
-) %>%
+sensors <- c("Egg_1", "Egg_2", "Egg_3", "PurpleAir")
+
+combn(sensors, 2, simplify = FALSE) %>%
+  lapply(function(p) tibble(
+    Pair = paste(gsub("_", " ", p[1]), "vs", gsub("_", " ", p[2])),
+    r    = cor(eggs_wide[[p[1]]], eggs_wide[[p[2]]], use = "complete.obs")
+  )) %>%
+  bind_rows() %>%
   pivot_wider(names_from = Pair, values_from = r) %>%
   knitr::kable(digits = 3, booktabs = TRUE)
 ```
@@ -169,16 +182,23 @@ tibble(
 #| fig-width: 8
 #| fig-height: 2.8
 #| out-width: "85%"
-bind_rows(
-  tibble(Pair = "Egg 1 vs 2", x = eggs_wide$Egg_1, y = eggs_wide$Egg_2),
-  tibble(Pair = "Egg 1 vs 3", x = eggs_wide$Egg_1, y = eggs_wide$Egg_3),
-  tibble(Pair = "Egg 2 vs 3", x = eggs_wide$Egg_2, y = eggs_wide$Egg_3)
-) %>%
-  ggplot(aes(x, y)) +
-  geom_point(alpha = 0.4, color = "#1b9e77") +
+sensors <- c("Egg_1", "Egg_2", "Egg_3", "PurpleAir")
+
+combn(sensors, 2, simplify = FALSE) %>%
+  lapply(function(p) tibble(
+    Pair = paste(gsub("_", " ", p[1]), "vs", gsub("_", " ", p[2])),
+    x    = eggs_wide[[p[1]]],
+    y    = eggs_wide[[p[2]]],
+    Type = ifelse("PurpleAir" %in% p, "vs PurpleAir", "Egg vs Egg")
+  )) %>%
+  bind_rows() %>%
+  mutate(Pair = factor(Pair, levels = unique(Pair))) %>%
+  ggplot(aes(x, y, color = Type)) +
+  geom_point(alpha = 0.4) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "gray50") +
-  facet_wrap(~ Pair) +
-  labs(x = "PM2.5 (µg/m³)", y = "PM2.5 (µg/m³)")
+  facet_wrap(~ Pair, ncol = 3) +
+  scale_color_manual(values = c("Egg vs Egg" = "#1b9e77", "vs PurpleAir" = "#7570b3")) +
+  labs(x = "PM2.5 (µg/m³)", y = "PM2.5 (µg/m³)", color = NULL)
 ```
 
 ## CO2 Concentration Over Time
