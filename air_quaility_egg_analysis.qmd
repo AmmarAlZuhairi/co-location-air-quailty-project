@@ -252,7 +252,7 @@ ggplot(eggs.co2, aes(CO2, fill = Sensor, color = Sensor)) +
   geom_density(alpha = 0.3, linewidth = 0.7) +
   scale_fill_manual(values = c("#1b9e77", "#d95f02", "#7570b3")) +
   scale_color_manual(values = c("#1b9e77", "#d95f02", "#7570b3")) +
-  labs(x = "CO2 (ppm))", y = "Density", fill = "Sensor", color = "Sensor") +
+  labs(x = "CO2 (ppm)", y = "Density", fill = "Sensor", color = "Sensor") +
   theme(legend.position = "right")
 ```
 

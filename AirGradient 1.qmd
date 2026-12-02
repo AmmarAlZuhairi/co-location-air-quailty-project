@@ -1,0 +1,76 @@
+---
+title: "AirGradient_STAT495"
+format: html
+editor: visual
+---
+
+## AirGradient First Analysis
+
+```{r}
+ag<-read.csv("Data/Airgradient/july_5-20_2026_airgradient.csv", fileEncoding = "UTF-8-BOM")
+dim(ag)
+str(ag)
+head(ag[, c("locationName", "timestamp", "pm02", "pm02_corrected")])
+```
+
+```{r}
+na_counts<-colSums(is.na(ag))
+na_counts[na_counts > 0]
+empty<- which(rowSums(is.na(ag)) == ncol(ag))
+empty
+ag[empty[1], 1:5]
+ag<-ag[!is.na(ag$locationName), ]
+dim(ag)
+```
+
+```{r}
+sum(duplicated(ag[, c("locationName", "timestamp")]))
+ag$time<- as.POSIXct(ag$timestamp, format = "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")
+class(ag$time)
+sum(is.na(ag$time))
+range(ag$time)
+table(ag$locationName)
+table(diff(sort(unique(ag$time))))
+```
+
+Outliers
+
+```{r}
+summary(ag$pm02_corrected)
+q<-quantile(ag$pm02_corrected, c(0.25, 0.75))
+upper <- q[2] + 1.5 * (q[2] - q[1])
+upper
+sum(ag$pm02_corrected > upper)
+mean(ag$pm02_corrected > upper)
+table(as.Date(ag$time[ag$pm02_corrected > upper], tz = "America/Chicago"))
+```
+
+```{r}
+boxplot(ag$pm02_corrected, ylab = "PM2.5 (corrected)")
+```
+
+```{r}
+boxplot(pm02_corrected ~ locationName, data = ag, las = 2, cex.axis = 0.8,
+ylab = "PM2.5 (corrected)", xlab = "")
+```
+
+```{r}
+plot(range(ag$time), range(ag$pm02_corrected), type = "n", xlab = "", ylab = "PM2.5 (corrected)")
+for (s in unique(ag$locationName)) {
+d<- ag[ag$locationName == s, ]
+lines(d$time, d$pm02_corrected)
+}
+```
+
+```{r}
+sensors<- unique(ag$locationName)
+cols<-c(colorRampPalette(c("gold", "red3", "saddlebrown"))(7),
+colorRampPalette(c("skyblue", "blue3", "darkgreen"))(8))
+
+plot(range(ag$time), range(ag$pm02_corrected), type = "n", xlab = "", ylab = "PM2.5")
+for (i in seq_along(sensors)) {
+d <- ag[ag$locationName == sensors[i], ]
+lines(d$time, d$pm02_corrected, col = cols[i], lwd = 1.5)
+}
+legend("topleft", legend = sensors, col = cols, lwd = 2, cex = 0.8, ncol = 2, bg = "white")
+```
