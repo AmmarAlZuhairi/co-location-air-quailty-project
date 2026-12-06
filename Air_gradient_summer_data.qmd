@@ -1,0 +1,231 @@
+---
+title: "Air Gradient Analysis"
+format: html
+editor: visual
+---
+
+**Data Cleaning**
+
+```{r}
+library(tidyverse)
+airgradient <- read.csv("Data/Airgradient/july_5-20_2026_airgradient.csv")
+
+air_clean <- airgradient %>%
+  filter(!is.na(timestamp)) %>%
+  separate(timestamp, into = c("date", "time"), sep = "T") %>%
+  mutate(time = str_remove(time, ".000Z"),
+         date = as.Date(date),
+         pm02_avg = (pm02 + pm02_corrected) / 2)
+
+
+head(air_clean)
+```
+
+**Initial Indoor PM 2.5 Graph**
+
+```{r}
+indoor <- air_clean %>%
+  filter(str_detect(locationName, "Indoor")) %>%
+  mutate(datetime = ymd_hms(paste(date, time)))
+
+ggplot(indoor, aes(x = datetime, y = pm02, color = locationName)) +
+  geom_line() +
+  labs(title = "PM2.5 Readings from Indoor Sensors",
+       x = "Time",
+       y = "PM2.5 (µg/m³)",
+       color = "Sensor") + theme_bw()
+
+corrected_indoor <- ggplot(indoor, aes(x = datetime, y = pm02_corrected, color = locationName)) +
+  geom_line() +
+  labs(title = "PM2.5 Readings from Indoor Sensors",
+       x = "Time",
+       y = "PM2.5 (µg/m³)",
+       color = "Sensor") + theme_bw()
+
+ggsave("ind_corrected.png", plot = corrected_indoor)
+```
+
+**Initial Outdoor PM 2.5 Graph**
+
+```{r}
+outdoor <- air_clean %>%
+  filter(str_detect(locationName, "Outdoor")) %>%
+  mutate(datetime = ymd_hms(paste(date, time)))
+
+ggplot(outdoor, aes(x = datetime, y = pm02, color = locationName)) +
+  geom_line() +
+  labs(title = "PM2.5 Readings from Outdoor Sensors",
+       x = "Time",
+       y = "PM2.5 (µg/m³)",
+       color = "Sensor") + theme_bw()
+```
+
+**Indoor Correlation Matrix**
+
+```{r}
+indoor_wide <- indoor %>%
+  select(datetime, locationName, pm02) %>%
+  pivot_wider(names_from = locationName, values_from = pm02)
+
+cor_matrix_indoor <- cor(select(indoor_wide, -datetime))
+
+round(cor_matrix_indoor, 2)
+```
+
+**Correlation Matrix Outdoor Sensors**
+
+```{r}
+outdoor_wide <- outdoor %>%
+  select(datetime, locationName, pm02) %>%
+  pivot_wider(names_from = locationName, values_from = pm02)
+
+# make the correlation matrix (drop the datetime column first)
+cor_matrix_outdoor <- cor(select(outdoor_wide, -datetime), use = "complete.obs")
+
+# round to 2 decimals so it's easier to read
+round(cor_matrix_outdoor, 2)
+```
+
+**Indoor, Bad Air Quality Days**
+
+```{r}
+indoor_smokedays <- air_clean %>%
+  filter(str_detect(locationName, "Indoor")) %>%
+  filter(pm02 > 150) %>%
+  mutate(datetime = ymd_hms(paste(date, time)))
+
+zoom_indoor <- ggplot(indoor_smokedays, aes(x = datetime, y = pm02_corrected, color = locationName)) +
+  geom_line() +
+  labs(title = "PM2.5 Readings from Indoor Sensors",
+       x = "Time",
+       y = "PM2.5 (µg/m³)",
+       color = "Sensor") + theme_bw()
+
+indoor_smokedays_wide <- indoor_smokedays %>%
+  select(datetime, locationName, pm02) %>%
+  pivot_wider(names_from = locationName, values_from = pm02)
+
+cor_matrix_indoor_smokedays <- cor(select(indoor_smokedays_wide, -datetime), use = "complete.obs")
+
+round(cor_matrix_indoor_smokedays, 2)
+
+ggsave("indoor_smokedays150.png", plot = zoom_indoor)
+```
+
+**Outdoor, Bad Air Quality Days**
+
+```{r}
+outdoor_smokedays <- air_clean %>%
+  filter(str_detect(locationName, "Outdoor")) %>%
+  filter(pm02 > 150) %>%
+  mutate(datetime = ymd_hms(paste(date, time)))
+
+ggplot(outdoor_smokedays, aes(x = datetime, y = pm02, color = locationName)) +
+  geom_line() +
+  labs(title = "PM2.5 Readings from Outdoor Sensors",
+       x = "Time",
+       y = "PM2.5 (µg/m³)",
+       color = "Sensor") + theme_bw()
+
+outdoor_smokedays_wide <- outdoor_smokedays %>%
+  select(datetime, locationName, pm02) %>%
+  pivot_wider(names_from = locationName, values_from = pm02)
+
+cor_matrix_outdoor_smokedays <- cor(select(outdoor_smokedays_wide, -datetime), use = "complete.obs")
+
+round(cor_matrix_outdoor_smokedays, 2)
+```
+
+**Time Series Analysis**
+
+```{r}
+indoor1 <- indoor %>% filter(locationName == "AG Indoor 1")
+acf(indoor1$pm02, lag.max = 500)
+
+ccf(outdoor$pm02, indoor$pm02, lag.max = 500)
+```
+
+**Time Series, No Smoke Days**
+
+```{r}
+outdoor_timeseries <- air_clean %>%
+  filter(str_detect(locationName, "Outdoor")) %>%
+  filter(pm02 < 150) %>%
+  mutate(datetime = ymd_hms(paste(date, time)))
+
+outdoor2 <- outdoor_timeseries %>% filter(locationName == "AG Outdoor 1")
+
+acf(outdoor2$pm02, lag.max = 100)
+```
+
+**Indoor vs Outdoor**
+
+```{r}
+air_avg <- air_clean %>%
+  mutate(datetime = ymd_hms(paste(date, time))) %>%
+  group_by(datetime) %>%
+  summarise(indoor_avg = mean(pm02[str_detect(locationName, "Indoor")]),
+            outdoor_avg = mean(pm02[str_detect(locationName, "Outdoor")]))
+
+compare <- ggplot(air_avg, aes(x = datetime)) +
+  geom_line(aes(y = indoor_avg, color = "Indoor")) +
+  geom_line(aes(y = outdoor_avg, color = "Outdoor")) +
+  labs(title = "Average PM2.5: Indoor vs Outdoor Sensors",
+       x = "Time",
+       y = "PM2.5 (µg/m³)",
+       color = "Sensors") + theme_bw()
+
+cor(air_avg$indoor_avg, air_avg$outdoor_avg)
+
+ggsave("indoor_outdoor.png", plot = compare)
+```
+
+**Paired Analysis**
+
+```{r}
+paired <- airgradient %>%
+  filter(!is.na(timestamp)) %>%
+  mutate(pair  = parse_number(locationName),   # "AG Indoor 3" -> 3
+         place = ifelse(str_detect(locationName, "Indoor"), "indoor", "outdoor")) %>%
+  select(timestamp, pair, place, pm02) %>%
+  pivot_wider(names_from = place, values_from = pm02) %>%
+  filter(!is.na(indoor), !is.na(outdoor))
+
+for (p in sort(unique(paired$pair))) {
+  d <- filter(paired, pair == p)
+  print(t.test(d$indoor, d$outdoor, paired = TRUE))
+}
+```
+
+```{r}
+library(gridExtra)
+daily_sensor <- airgradient %>%
+  filter(!is.na(timestamp)) %>%
+  filter(str_detect(locationName, "Indoor")) %>%
+  filter(pm02 > 150) %>%
+  mutate(date = as.Date(timestamp)) %>%
+  group_by(locationName, date) %>%
+  summarise(pm25 = mean(pm02_corrected, na.rm = TRUE), .groups = "drop") %>%
+  mutate(date = factor(date))
+
+# ANOVA
+model <- aov(pm25 ~ locationName + date, data = daily_sensor)
+summary(model)
+
+# Tukey test
+tukey <- TukeyHSD(model, "locationName")
+tukey_table <- as.data.frame(tukey$locationName) %>%
+  rownames_to_column("comparison") %>%
+  rename(p_adj = `p adj`)
+
+tukey_table%>% filter(p_adj < 0.05) %>% arrange(p_adj)
+
+tukey_slide <- tukey_table %>%
+  filter(p_adj < 0.05) %>%
+  arrange(p_adj) %>%
+  mutate(across(c(diff, lwr, upr), ~ round(.x, 1)),
+         p_adj = signif(p_adj, 2))
+
+ggsave("tukey_table.png", tableGrob(tukey_slide, rows = NULL),
+       width = 10, height = 14, dpi = 300)
+```
